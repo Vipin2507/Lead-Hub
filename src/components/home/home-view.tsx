@@ -61,7 +61,7 @@ export function HomeView() {
             <CardTitle>Start here</CardTitle>
           </CardHeader>
           <CardBody className="flex flex-col gap-phi-13">
-            <p className="text-text-muted">These screens use live records only.</p>
+            <p className="text-text-muted">Import leads, then work the unused records from the dashboard.</p>
             <div className="flex flex-wrap gap-phi-8">
               {actions.map((action, index) => (
                 <Button key={action.href} asChild variant={index === 0 ? "primary" : "secondary"}>

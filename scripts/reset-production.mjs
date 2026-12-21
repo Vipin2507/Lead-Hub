@@ -44,6 +44,18 @@ await client.query(`DELETE FROM "AppSetting"`);
 await client.query(`DELETE FROM "AuditLog"`);
 await client.query(`DELETE FROM "Session"`);
 await client.query(`DELETE FROM "User" WHERE id <> $1`, [adminId]);
+await client.query(
+  `UPDATE "User" SET "isActive" = true, "mustChangePassword" = false, "role" = 'ADMIN' WHERE id = $1`,
+  [adminId],
+);
+const jobTables = await client.query(`
+  SELECT tablename
+  FROM pg_tables
+  WHERE schemaname = 'pgboss' AND tablename IN ('job', 'archive', 'job_common')
+`);
+for (const table of jobTables.rows) {
+  await client.query(`DELETE FROM pgboss."${table.tablename}"`);
+}
 await client.query("COMMIT");
 
 const counts = await client.query(`

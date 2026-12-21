@@ -18,7 +18,7 @@ export function ShowcaseView() {
     <div className="flex flex-col gap-phi-55">
       <header className="grid items-start gap-phi-21 lg:grid-cols-[minmax(0,61.8fr)_minmax(0,38.2fr)]">
         <div className="flex flex-col gap-phi-13">
-          <p className="text-dense font-medium text-link">Phase 0</p>
+          <p className="text-dense font-medium text-link">Optivexa Lead Hub</p>
           <h1 className="text-heading font-medium tracking-tight">Design system</h1>
           <p className="max-w-2xl text-text-muted">
             Lime is the action color. Black and white carry the layout. Every swatch

@@ -694,8 +694,12 @@ export function LeadsWorkspace() {
       {leadsQuery.isError ? <ErrorState /> : null}
       {leadsQuery.data && rows.length === 0 ? (
         <EmptyState
-          title="No matching leads"
-          description="Change the search or filters. This table only shows records you are allowed to see."
+          title={q || filterRaw || listId ? "No matching leads" : "No leads yet"}
+          description={
+            q || filterRaw || listId
+              ? "Change the search or filters. This table only shows records you are allowed to see."
+              : "Import a spreadsheet or add a lead to get started."
+          }
           action={
             <Button asChild>
               <Link href="/leads/new">Add a lead</Link>
