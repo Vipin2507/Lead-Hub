@@ -30,8 +30,23 @@ yarn-debug.log*
 yarn-error.log*
 .pnpm-debug.log*
 
-# env files (can opt-in for committing if needed)
-.env*
+# env files
+.env
+.env.*
+!.env.example
+
+# generated
+/src/generated
+
+# temporary import uploads
+/.data
+
+# database dumps
+/backups
+
+# tests
+/playwright-report
+/test-results
 
 # vercel
 .vercel

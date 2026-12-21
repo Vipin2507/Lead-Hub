@@ -1,0 +1,386 @@
+// Phase 8 adds query indexes for filtered lead lists.
+
+generator client {
+  provider = "prisma-client"
+  output   = "../src/generated/prisma"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+enum Role {
+  ADMIN
+  EXECUTIVE
+}
+
+model User {
+  id                 String     @id @default(cuid())
+  createdAt          DateTime   @default(now())
+  updatedAt          DateTime   @updatedAt
+  name               String
+  email              String     @unique
+  passwordHash       String
+  role               Role
+  isActive           Boolean    @default(true)
+  mustChangePassword Boolean    @default(true)
+  lastLoginAt        DateTime?
+  sessions           Session[]
+  auditLogs          AuditLog[] @relation("AuditActor")
+  ownedLeads         Lead[]     @relation("LeadOwner")
+  leadEvents         LeadEvent[]
+  importBatches      ImportBatch[]
+  lists              List[]
+  savedViews         SavedView[]
+  addedListMembers   ListMember[]
+  suppressions       Suppression[]
+  exports            Export[]
+  duplicateDismissals DuplicateDismissal[]
+  leadMerges         LeadMerge[]
+
+  @@index([role])
+  @@index([isActive])
+}
+
+model Session {
+  id        String    @id @default(cuid())
+  createdAt DateTime  @default(now())
+  updatedAt DateTime  @updatedAt
+  userId    String
+  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  expiresAt DateTime
+  revokedAt DateTime?
+  ip        String?
+  userAgent String?
+
+  @@index([userId])
+  @@index([expiresAt])
+}
+
+model AuditLog {
+  id        String   @id @default(cuid())
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  actorId   String?
+  actor     User?    @relation("AuditActor", fields: [actorId], references: [id], onDelete: SetNull)
+  action    String
+  entity    String
+  entityId  String?
+  before    Json?
+  after     Json?
+  ip        String?
+
+  @@index([actorId])
+  @@index([entity, entityId])
+  @@index([action, createdAt])
+  @@index([createdAt])
+}
+
+enum LeadStatus {
+  NEW
+  IN_LIST
+  EXPORTED
+  CONTACTED
+  REPLIED
+  INTERESTED
+  NOT_INTERESTED
+  BOUNCED
+  UNSUBSCRIBED
+}
+
+model Lead {
+  id                 String      @id @default(cuid())
+  createdAt          DateTime    @default(now())
+  updatedAt          DateTime    @updatedAt
+  firstName          String?
+  lastName           String?
+  companyName        String
+  email              String
+  industry           String?
+  website            String?
+  employeeCountRaw   String?
+  employeeMin        Int?
+  employeeMax        Int?
+  gapsFindings       String?
+  poc                String?
+  designation        String?
+  pocLinkedin        String?
+  companyLinkedin    String?
+  possibleSolutions  String?
+  templateSrNo       String?
+  ownerId            String
+  owner              User        @relation("LeadOwner", fields: [ownerId], references: [id])
+  importBatchId      String?
+  importBatch        ImportBatch? @relation(fields: [importBatchId], references: [id], onDelete: SetNull)
+  normalizedEmail    String
+  companyDomain      String?
+  normalizedCompany  String
+  status             LeadStatus  @default(NEW)
+  customFields       Json        @default("{}")
+  lastExportedAt     DateTime?
+  lastContactedAt    DateTime?
+  timesExported      Int         @default(0)
+  timesContacted     Int         @default(0)
+  archivedAt         DateTime?
+  events             LeadEvent[]
+  matchedImportRows  ImportRow[]
+  listMembers        ListMember[]
+  exportItems        ExportItem[]
+  dismissalsLow      DuplicateDismissal[] @relation("DismissalLow")
+  dismissalsHigh     DuplicateDismissal[] @relation("DismissalHigh")
+  survivingMerges    LeadMerge[] @relation("MergeSurvivor")
+  mergedMerges       LeadMerge[] @relation("MergeMerged")
+
+  @@index([ownerId])
+  @@index([status])
+  @@index([normalizedEmail])
+  @@index([companyDomain])
+  @@index([industry])
+  @@index([designation])
+  @@index([createdAt])
+  @@index([updatedAt])
+  @@index([lastContactedAt])
+  @@index([lastExportedAt])
+  @@index([archivedAt])
+  @@index([archivedAt, updatedAt])
+  @@index([ownerId, archivedAt, updatedAt])
+}
+
+model LeadEvent {
+  id           String   @id @default(cuid())
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+  leadId       String
+  lead         Lead     @relation(fields: [leadId], references: [id], onDelete: Cascade)
+  userId       String
+  user         User     @relation(fields: [userId], references: [id])
+  type         String
+  note         String?
+  templateSrNo String?
+  occurredAt   DateTime @default(now())
+
+  @@index([leadId, occurredAt])
+  @@index([userId])
+}
+
+model Template {
+  id        String   @id @default(cuid())
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  srNo      String   @unique
+  name      String
+  subject   String
+  body      String
+  isActive  Boolean  @default(true)
+}
+
+model ImportBatch {
+  id                     String      @id @default(cuid())
+  createdAt              DateTime    @default(now())
+  updatedAt              DateTime    @updatedAt
+  userId                 String
+  user                   User        @relation(fields: [userId], references: [id])
+  fileName               String
+  fileHash               String
+  sheetName              String?
+  headerRow              Int         @default(1)
+  storedPath             String?
+  fileBytes              Bytes?
+  columnMapping          Json?
+  defaultDuplicateAction String      @default("skip")
+  status                 String
+  totalRows              Int         @default(0)
+  processedRows          Int         @default(0)
+  inserted               Int         @default(0)
+  updated                Int         @default(0)
+  skipped                Int         @default(0)
+  failed                 Int         @default(0)
+  errorMessage           String?
+  leads                  Lead[]
+  rows                   ImportRow[]
+
+  @@index([userId])
+  @@index([fileHash])
+  @@index([status])
+}
+
+model ImportRow {
+  id               String       @id @default(cuid())
+  createdAt        DateTime     @default(now())
+  updatedAt        DateTime     @updatedAt
+  batchId          String
+  batch            ImportBatch  @relation(fields: [batchId], references: [id], onDelete: Cascade)
+  rowNumber        Int
+  rawData          Json
+  mappedData       Json?
+  outcome          String?
+  errors           Json?
+  warnings         Json?
+  matchedLeadId    String?
+  matchedLead      Lead?        @relation(fields: [matchedLeadId], references: [id], onDelete: SetNull)
+  duplicateAction  String?
+  previousData     Json?
+
+  @@unique([batchId, rowNumber])
+  @@index([batchId, outcome])
+  @@index([matchedLeadId])
+}
+
+enum ListType {
+  STATIC
+  SMART
+}
+
+enum SuppressionType {
+  EMAIL
+  DOMAIN
+}
+
+model List {
+  id          String       @id @default(cuid())
+  createdAt   DateTime     @default(now())
+  updatedAt   DateTime     @updatedAt
+  ownerId     String
+  owner       User         @relation(fields: [ownerId], references: [id])
+  name        String
+  description String?
+  type        ListType
+  filterJson  Json?
+  color       String       @default("primary")
+  archivedAt  DateTime?
+  members     ListMember[]
+  exports     Export[]
+
+  @@index([ownerId])
+  @@index([type])
+  @@index([archivedAt])
+}
+
+model ListMember {
+  id        String   @id @default(cuid())
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  listId    String
+  list      List     @relation(fields: [listId], references: [id], onDelete: Cascade)
+  leadId    String
+  lead      Lead     @relation(fields: [leadId], references: [id], onDelete: Cascade)
+  addedById String
+  addedBy   User     @relation(fields: [addedById], references: [id])
+
+  @@unique([listId, leadId])
+  @@index([leadId])
+  @@index([addedById])
+}
+
+model SavedView {
+  id          String   @id @default(cuid())
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+  userId      String
+  user        User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  name        String
+  filterJson  Json
+  columnState Json
+
+  @@index([userId])
+}
+
+model Suppression {
+  id        String          @id @default(cuid())
+  createdAt DateTime        @default(now())
+  updatedAt DateTime        @updatedAt
+  value     String
+  type      SuppressionType
+  reason    String?
+  addedById String
+  addedBy   User            @relation(fields: [addedById], references: [id])
+
+  @@unique([type, value])
+  @@index([value])
+}
+
+enum ExportFormat {
+  XLSX
+  CSV
+}
+
+model Export {
+  id               String       @id @default(cuid())
+  createdAt        DateTime     @default(now())
+  updatedAt        DateTime     @updatedAt
+  userId           String
+  user             User         @relation(fields: [userId], references: [id])
+  listId           String?
+  list             List?        @relation(fields: [listId], references: [id], onDelete: SetNull)
+  format           ExportFormat
+  columns          Json
+  filterJson       Json?
+  rowCount         Int          @default(0)
+  purpose          String
+  status           String       @default("PENDING")
+  storedPath       String?
+  fileBytes        Bytes?
+  overrideCooldown Boolean      @default(false)
+  overrideReason   String?
+  errorMessage     String?
+  items            ExportItem[]
+
+  @@index([userId])
+  @@index([listId])
+  @@index([createdAt])
+  @@index([status])
+}
+
+model ExportItem {
+  id        String   @id @default(cuid())
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  exportId  String
+  export    Export   @relation(fields: [exportId], references: [id], onDelete: Cascade)
+  leadId    String
+  lead      Lead     @relation(fields: [leadId], references: [id], onDelete: Cascade)
+
+  @@unique([exportId, leadId])
+  @@index([leadId])
+}
+
+model AppSetting {
+  id        String   @id @default(cuid())
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  key       String   @unique
+  value     String
+}
+
+model DuplicateDismissal {
+  id          String   @id @default(cuid())
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+  leadLowId   String
+  leadHighId  String
+  decidedById String
+  leadLow     Lead     @relation("DismissalLow", fields: [leadLowId], references: [id], onDelete: Cascade)
+  leadHigh    Lead     @relation("DismissalHigh", fields: [leadHighId], references: [id], onDelete: Cascade)
+  decidedBy   User     @relation(fields: [decidedById], references: [id])
+
+  @@unique([leadLowId, leadHighId])
+  @@index([decidedById])
+}
+
+model LeadMerge {
+  id               String   @id @default(cuid())
+  createdAt        DateTime @default(now())
+  updatedAt        DateTime @updatedAt
+  survivingLeadId  String
+  mergedLeadId     String
+  mergedById       String
+  snapshot         Json
+  survivingLead    Lead     @relation("MergeSurvivor", fields: [survivingLeadId], references: [id])
+  mergedLead       Lead     @relation("MergeMerged", fields: [mergedLeadId], references: [id])
+  mergedBy         User     @relation(fields: [mergedById], references: [id])
+
+  @@index([survivingLeadId])
+  @@index([mergedLeadId])
+  @@index([mergedById])
+  @@index([createdAt])
+}
