@@ -1,0 +1,12 @@
+{
+  "name": "optivexa-lead-hub",
+  "deploy": {
+    "install": "npm ci",
+    "build": "node scripts/amplify-build.mjs",
+    "output_directory": ".amplify"
+  },
+  "env": {
+    "preview": {},
+    "production": {}
+  }
+}

@@ -1,5 +1,6 @@
 import { Prisma } from "@/generated/prisma/client";
 import type { LiveUser } from "@/lib/auth/session";
+import { unknownIndustry } from "@/lib/analytics/query";
 import { eachDay, parseDateRange, rate, type DateRange } from "@/lib/analytics/range";
 import { getDb } from "@/lib/db";
 import { scopeByRole } from "@/lib/permissions";
@@ -79,6 +80,10 @@ export type AnalyticsSummary = {
     bounced: number;
     bounceRate: number;
     replyRate: number;
+    inProgress: number;
+  };
+  filterOptions: {
+    industries: { value: string; label: string }[];
   };
   industry: BreakdownRow[];
   designation: BreakdownRow[];
@@ -112,12 +117,47 @@ function resolvedOwnerId(user: LiveUser, requested?: string): string | undefined
   return requested;
 }
 
-function leadWhere(user: LiveUser, range: DateRange, ownerId?: string): Prisma.LeadWhereInput {
-  const scopedOwner = resolvedOwnerId(user, ownerId);
+function usageWhere(usage: AnalyticsQuery["usage"]): Prisma.LeadWhereInput | null {
+  if (usage === "unused") {
+    return unusedWhere();
+  }
+  if (usage === "exported") {
+    return { timesExported: { gt: 0 } };
+  }
+  if (usage === "contacted") {
+    return contactedWhere();
+  }
+  if (usage === "replied") {
+    return { status: { in: [...repliedStatuses] } };
+  }
+  return null;
+}
+
+function extraLeadWhere(query: AnalyticsQuery): Prisma.LeadWhereInput[] {
+  const extra: Prisma.LeadWhereInput[] = [];
+  if (query.status) {
+    extra.push({ status: query.status });
+  }
+  if (query.industry === unknownIndustry) {
+    extra.push({ OR: [{ industry: null }, { industry: "" }] });
+  } else if (query.industry) {
+    extra.push({ industry: query.industry });
+  }
+  const usage = usageWhere(query.usage);
+  if (usage) {
+    extra.push(usage);
+  }
+  return extra;
+}
+
+function leadWhere(user: LiveUser, range: DateRange, query: AnalyticsQuery): Prisma.LeadWhereInput {
+  const scopedOwner = resolvedOwnerId(user, query.ownerId);
+  const extra = extraLeadWhere(query);
   return {
     archivedAt: null,
     createdAt: { gte: range.from, lte: range.to },
     ...(scopedOwner ? { ownerId: scopedOwner } : {}),
+    ...(extra.length ? { AND: extra } : {}),
   };
 }
 
@@ -125,6 +165,40 @@ function ownerSql(user: LiveUser, ownerId?: string, alias = ""): Prisma.Sql {
   const scopedOwner = resolvedOwnerId(user, ownerId);
   const column = alias ? Prisma.raw(`${alias}."ownerId"`) : Prisma.raw(`"ownerId"`);
   return scopedOwner ? Prisma.sql`AND ${column} = ${scopedOwner}` : Prisma.empty;
+}
+
+function columnSql(name: string, alias = ""): Prisma.Sql {
+  return alias ? Prisma.raw(`${alias}."${name}"`) : Prisma.raw(`"${name}"`);
+}
+
+function leadSql(user: LiveUser, query: AnalyticsQuery, alias = ""): Prisma.Sql {
+  const parts: Prisma.Sql[] = [ownerSql(user, query.ownerId, alias)];
+  if (query.status) {
+    parts.push(Prisma.sql`AND ${columnSql("status", alias)} = ${query.status}::"LeadStatus"`);
+  }
+  if (query.industry === unknownIndustry) {
+    parts.push(
+      Prisma.sql`AND (${columnSql("industry", alias)} IS NULL OR ${columnSql("industry", alias)} = '')`,
+    );
+  } else if (query.industry) {
+    parts.push(Prisma.sql`AND ${columnSql("industry", alias)} = ${query.industry}`);
+  }
+  if (query.usage === "unused") {
+    parts.push(
+      Prisma.sql`AND ${columnSql("timesExported", alias)} = 0 AND ${columnSql("timesContacted", alias)} = 0 AND ${columnSql("status", alias)} IN ('NEW', 'IN_LIST', 'EXPORTED')`,
+    );
+  } else if (query.usage === "exported") {
+    parts.push(Prisma.sql`AND ${columnSql("timesExported", alias)} > 0`);
+  } else if (query.usage === "contacted") {
+    parts.push(
+      Prisma.sql`AND (${columnSql("timesContacted", alias)} > 0 OR ${columnSql("status", alias)} IN ('CONTACTED', 'REPLIED', 'INTERESTED', 'NOT_INTERESTED', 'BOUNCED', 'UNSUBSCRIBED'))`,
+    );
+  } else if (query.usage === "replied") {
+    parts.push(
+      Prisma.sql`AND ${columnSql("status", alias)} IN ('REPLIED', 'INTERESTED', 'NOT_INTERESTED')`,
+    );
+  }
+  return Prisma.join(parts, " ");
 }
 
 function asCount(value: bigint | number | null | undefined): number {
@@ -146,15 +220,16 @@ function topRows(
     .map((row) => ({ key: row.key, label: row.key, count: row.count }));
 }
 
-async function countDuplicates(user: LiveUser, range: DateRange, ownerId?: string): Promise<number> {
-  const owner = ownerSql(user, ownerId);
+async function countDuplicates(user: LiveUser, range: DateRange, query: AnalyticsQuery): Promise<number> {
+  const owner = ownerSql(user, query.ownerId);
+  const filters = leadSql(user, query);
   const rows = await getDb().$queryRaw<{ count: bigint }[]>`
     SELECT COUNT(*)::bigint AS count
     FROM "Lead"
     WHERE "archivedAt" IS NULL
       AND "createdAt" >= ${range.from}
       AND "createdAt" <= ${range.to}
-      ${owner}
+      ${filters}
       AND (
         "normalizedEmail" IN (
           SELECT "normalizedEmail" FROM "Lead"
@@ -181,9 +256,39 @@ async function countDuplicates(user: LiveUser, range: DateRange, ownerId?: strin
   return asCount(rows[0]?.count);
 }
 
+async function industryOptions(
+  user: LiveUser,
+  query: AnalyticsQuery,
+): Promise<{ value: string; label: string }[]> {
+  const scopedOwner = resolvedOwnerId(user, query.ownerId);
+  const where: Prisma.LeadWhereInput = {
+    archivedAt: null,
+    ...(scopedOwner ? { ownerId: scopedOwner } : {}),
+  };
+  const [rows, unknownCount] = await Promise.all([
+    getDb().lead.findMany({
+      where: { ...where, industry: { not: null } },
+      distinct: ["industry"],
+      select: { industry: true },
+      orderBy: { industry: "asc" },
+    }),
+    getDb().lead.count({
+      where: { ...where, OR: [{ industry: null }, { industry: "" }] },
+    }),
+  ]);
+  const options = rows
+    .map((row) => row.industry?.trim() ?? "")
+    .filter((value) => value.length > 0)
+    .map((value) => ({ value, label: value }));
+  if (unknownCount > 0) {
+    options.push({ value: unknownIndustry, label: "Unknown" });
+  }
+  return options;
+}
+
 export async function getAnalyticsSummary(user: LiveUser, query: AnalyticsQuery): Promise<AnalyticsSummary> {
   const range = parseDateRange(query.from, query.to);
-  const where = leadWhere(user, range, query.ownerId);
+  const where = leadWhere(user, range, query);
   const db = getDb();
 
   const [
@@ -195,6 +300,7 @@ export async function getAnalyticsSummary(user: LiveUser, query: AnalyticsQuery)
     replied,
     interested,
     bounced,
+    inProgress,
     missingIndustry,
     missingWebsite,
     missingName,
@@ -214,6 +320,9 @@ export async function getAnalyticsSummary(user: LiveUser, query: AnalyticsQuery)
     db.lead.count({ where: { ...where, status: "INTERESTED" } }),
     db.lead.count({ where: { ...where, status: "BOUNCED" } }),
     db.lead.count({
+      where: { ...where, timesExported: { gt: 0 }, timesContacted: 0 },
+    }),
+    db.lead.count({
       where: { ...where, OR: [{ industry: null }, { industry: "" }] },
     }),
     db.lead.count({
@@ -225,7 +334,7 @@ export async function getAnalyticsSummary(user: LiveUser, query: AnalyticsQuery)
     db.lead.count({
       where: { ...where, OR: [{ designation: null }, { designation: "" }] },
     }),
-    countDuplicates(user, range, query.ownerId),
+    countDuplicates(user, range, query),
     db.lead.groupBy({ by: ["industry"], where, _count: { _all: true } }),
     db.lead.groupBy({ by: ["designation"], where, _count: { _all: true } }),
     db.$queryRaw<{ bucket: string; count: bigint }[]>`
@@ -244,7 +353,7 @@ export async function getAnalyticsSummary(user: LiveUser, query: AnalyticsQuery)
       WHERE "archivedAt" IS NULL
         AND "createdAt" >= ${range.from}
         AND "createdAt" <= ${range.to}
-        ${ownerSql(user, query.ownerId)}
+        ${leadSql(user, query)}
       GROUP BY 1
     `,
     db.lead.groupBy({
@@ -299,6 +408,10 @@ export async function getAnalyticsSummary(user: LiveUser, query: AnalyticsQuery)
       bounced,
       bounceRate: rate(bounced, contacted),
       replyRate: rate(replied, contacted),
+      inProgress,
+    },
+    filterOptions: {
+      industries: await industryOptions(user, query),
     },
     industry: topRows(
       industryGroups.map((row) => ({ key: labelOrUnknown(row.industry), count: row._count._all })),
@@ -439,8 +552,8 @@ export async function getAnalyticsTimeseries(
   query: AnalyticsQuery,
 ): Promise<{ range: { from: string; to: string }; points: TimeseriesPoint[] }> {
   const range = parseDateRange(query.from, query.to);
-  const owner = ownerSql(user, query.ownerId, "l");
-  const leadOwner = ownerSql(user, query.ownerId);
+  const leadFilters = leadSql(user, query);
+  const eventFilters = leadSql(user, query, "l");
 
   const [uploadRows, contactRows] = await Promise.all([
     getDb().$queryRaw<{ day: string; count: bigint }[]>`
@@ -449,7 +562,7 @@ export async function getAnalyticsTimeseries(
       WHERE "archivedAt" IS NULL
         AND "createdAt" >= ${range.from}
         AND "createdAt" <= ${range.to}
-        ${leadOwner}
+        ${leadFilters}
       GROUP BY 1
       ORDER BY 1
     `,
@@ -461,7 +574,7 @@ export async function getAnalyticsTimeseries(
         AND e."occurredAt" >= ${range.from}
         AND e."occurredAt" <= ${range.to}
         AND l."archivedAt" IS NULL
-        ${owner}
+        ${eventFilters}
       GROUP BY 1
       ORDER BY 1
     `,

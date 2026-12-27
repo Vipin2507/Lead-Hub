@@ -6,6 +6,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardBody, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
+import { PasswordInput } from "@/components/ui/password-input";
 import { ErrorState } from "@/components/states/status-states";
 import { Skeleton } from "@/components/ui/skeleton";
 import type { AnalyticsSummary } from "@/lib/analytics/service";
@@ -76,6 +77,7 @@ export function UserDetail({ userId }: { userId: string }) {
     queryFn: () => fetchSummary(userId),
   });
   const [confirmDeactivate, setConfirmDeactivate] = useState(false);
+  const [name, setName] = useState<string | null>(null);
   const [temporaryPassword, setTemporaryPassword] = useState("");
   const [actionError, setActionError] = useState<string | null>(null);
 
@@ -83,6 +85,7 @@ export function UserDetail({ userId }: { userId: string }) {
     mutationFn: (body: Record<string, unknown>) => patchUser(userId, body),
     onSuccess: async () => {
       setConfirmDeactivate(false);
+      setName(null);
       setTemporaryPassword("");
       setActionError(null);
       await queryClient.invalidateQueries({ queryKey: ["admin-user", userId] });
@@ -99,6 +102,7 @@ export function UserDetail({ userId }: { userId: string }) {
   }
 
   const { user, activity } = query.data.data;
+  const editedName = name ?? user.name;
 
   return (
     <div className="grid items-start gap-phi-21 lg:grid-cols-[minmax(0,61.8fr)_minmax(0,38.2fr)]">
@@ -166,6 +170,19 @@ export function UserDetail({ userId }: { userId: string }) {
             Last sign-in: {user.lastLoginAt ? new Date(user.lastLoginAt).toLocaleString() : "Never"}
           </p>
           <div className="flex flex-col gap-phi-8">
+            <label className="text-dense font-medium" htmlFor="user-name">
+              Name
+            </label>
+            <Input id="user-name" value={editedName} onChange={(event) => setName(event.target.value)} />
+            <Button
+              variant="secondary"
+              disabled={editedName.trim().length === 0 || editedName.trim() === user.name || mutation.isPending}
+              onClick={() => mutation.mutate({ name: editedName.trim() })}
+            >
+              Save name
+            </Button>
+          </div>
+          <div className="flex flex-col gap-phi-8">
             <label className="text-dense font-medium" htmlFor="role">
               Role
             </label>
@@ -183,9 +200,9 @@ export function UserDetail({ userId }: { userId: string }) {
             <label className="text-dense font-medium" htmlFor="temporaryPassword">
               New temporary password
             </label>
-            <Input
+            <PasswordInput
               id="temporaryPassword"
-              type="password"
+              autoComplete="new-password"
               value={temporaryPassword}
               onChange={(event) => setTemporaryPassword(event.target.value)}
             />

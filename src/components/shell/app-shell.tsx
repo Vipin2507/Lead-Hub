@@ -49,8 +49,8 @@ export function AppShell({ children }: { children: ReactNode }) {
 export function ShellFallback() {
   return (
     <div className="flex min-h-dvh bg-surface">
-      <div className="hidden w-60 border-r border-border p-phi-13 lg:block">
-        <Skeleton className="h-8 w-32" />
+      <div className="hidden w-16 border-r border-border p-phi-13 lg:block">
+        <Skeleton className="mx-auto h-8 w-8" />
       </div>
       <div className="flex flex-1 flex-col">
         <div className="flex h-16 items-center border-b border-border px-phi-13">

@@ -9,6 +9,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardBody, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
+import { PasswordInput } from "@/components/ui/password-input";
 import { EmptyState, ErrorState } from "@/components/states/status-states";
 import { Skeleton } from "@/components/ui/skeleton";
 import { createUserSchema, type CreateUserInput } from "@/lib/schemas/auth";
@@ -69,129 +70,153 @@ export function UsersAdmin() {
   });
 
   return (
-    <div className="grid items-start gap-phi-21 lg:grid-cols-[minmax(0,61.8fr)_minmax(0,38.2fr)]">
-      <section className="flex flex-col gap-phi-13">
-        <header className="flex flex-col gap-phi-8">
-          <p className="text-dense font-medium text-link">Admin</p>
-          <h1 className="text-heading font-medium tracking-tight">Team</h1>
-          <p className="text-text-muted">
-            Create accounts with a temporary password. There is no public signup.
-          </p>
-          <div className="flex flex-wrap gap-phi-8">
-            <Button asChild variant="secondary">
-              <Link href="/admin/templates">Templates</Link>
-            </Button>
-            <Button asChild variant="secondary">
-              <Link href="/admin/suppression">Suppression</Link>
-            </Button>
-            <Button asChild variant="secondary">
-              <Link href="/admin/settings">Settings</Link>
-            </Button>
-          </div>
-        </header>
-        {usersQuery.isLoading ? (
-          <div className="flex flex-col gap-phi-8">
-            <Skeleton className="h-12 w-full" />
-            <Skeleton className="h-12 w-full" />
-          </div>
-        ) : null}
-        {usersQuery.isError ? <ErrorState /> : null}
-        {usersQuery.data && usersQuery.data.data.length === 0 ? <EmptyState /> : null}
-        {usersQuery.data && usersQuery.data.data.length > 0 ? (
-          <div className="overflow-x-auto rounded-control border border-border">
-            <table className="w-full min-w-[640px] text-left text-dense">
-              <thead className="bg-surface-raised text-text-muted">
-                <tr>
-                  <th className="px-phi-13 py-phi-8 font-medium">Name</th>
-                  <th className="px-phi-13 py-phi-8 font-medium">Email</th>
-                  <th className="px-phi-13 py-phi-8 font-medium">Role</th>
-                  <th className="px-phi-13 py-phi-8 font-medium">Status</th>
-                </tr>
-              </thead>
-              <tbody>
-                {usersQuery.data.data.map((user) => (
-                  <tr key={user.id} className="border-t border-border">
-                    <td className="px-phi-13 py-phi-8">
-                      <Link href={`/admin/users/${user.id}`} className="text-link hover:underline">
-                        {user.name}
-                      </Link>
-                    </td>
-                    <td className="px-phi-13 py-phi-8">{user.email}</td>
-                    <td className="px-phi-13 py-phi-8">{user.role === "ADMIN" ? "Admin" : "Executive"}</td>
-                    <td className="px-phi-13 py-phi-8">
-                      <Badge tone={user.isActive ? "success" : "neutral"}>
-                        {user.isActive ? "Active" : "Deactivated"}
-                      </Badge>
-                    </td>
+    <div className="flex flex-col gap-phi-21">
+      <header className="flex flex-col gap-phi-8">
+        <p className="text-dense font-medium text-link">Admin</p>
+        <h1 className="text-heading font-medium tracking-tight">Team</h1>
+        <p className="max-w-2xl text-text-muted">
+          Create accounts with a temporary password. There is no public signup.
+        </p>
+        <div className="flex flex-wrap gap-phi-8">
+          <Button asChild variant="secondary">
+            <Link href="/profile">Edit profile</Link>
+          </Button>
+          <Button asChild variant="secondary">
+            <Link href="/admin/templates">Templates</Link>
+          </Button>
+          <Button asChild variant="secondary">
+            <Link href="/admin/suppression">Suppression</Link>
+          </Button>
+          <Button asChild variant="secondary">
+            <Link href="/admin/settings">Settings</Link>
+          </Button>
+        </div>
+      </header>
+
+      <div className="grid items-start gap-phi-21 xl:grid-cols-[minmax(0,1fr)_22rem]">
+        <section className="min-w-0">
+          {usersQuery.isLoading ? (
+            <div className="flex flex-col gap-phi-8">
+              <Skeleton className="h-12 w-full" />
+              <Skeleton className="h-12 w-full" />
+            </div>
+          ) : null}
+          {usersQuery.isError ? <ErrorState /> : null}
+          {usersQuery.data && usersQuery.data.data.length === 0 ? <EmptyState /> : null}
+          {usersQuery.data && usersQuery.data.data.length > 0 ? (
+            <div className="overflow-x-auto rounded-control border border-border">
+              <table className="w-full text-left text-dense">
+                <thead className="bg-surface-raised text-text-muted">
+                  <tr>
+                    <th className="px-phi-13 py-phi-8 font-medium">Name</th>
+                    <th className="px-phi-13 py-phi-8 font-medium">Email</th>
+                    <th className="px-phi-13 py-phi-8 font-medium">Role</th>
+                    <th className="px-phi-13 py-phi-8 font-medium">Status</th>
+                    <th className="px-phi-13 py-phi-8 font-medium">Actions</th>
                   </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        ) : null}
-      </section>
-      <Card>
-        <CardHeader>
-          <CardTitle>Create user</CardTitle>
-        </CardHeader>
-        <CardBody>
-          <form
-            className="flex flex-col gap-phi-13"
-            onSubmit={form.handleSubmit((values) => mutation.mutate(values))}
-            noValidate
-          >
-            <Field label="Name" error={form.formState.errors.name?.message}>
-              <Input {...form.register("name")} />
-            </Field>
-            <Field label="Email" error={form.formState.errors.email?.message}>
-              <Input type="email" {...form.register("email")} />
-            </Field>
-            <Field label="Role" error={form.formState.errors.role?.message}>
-              <select
-                className="h-10 w-full rounded-control border border-border bg-surface px-phi-13 text-body text-text"
-                {...form.register("role")}
+                </thead>
+                <tbody>
+                  {usersQuery.data.data.map((user) => (
+                    <tr key={user.id} className="border-t border-border">
+                      <td className="px-phi-13 py-phi-8">
+                        <Link href={`/admin/users/${user.id}`} className="text-link hover:underline">
+                          {user.name}
+                        </Link>
+                      </td>
+                      <td className="break-all px-phi-13 py-phi-8">{user.email}</td>
+                      <td className="px-phi-13 py-phi-8">{user.role === "ADMIN" ? "Admin" : "Executive"}</td>
+                      <td className="px-phi-13 py-phi-8">
+                        <Badge tone={user.isActive ? "success" : "neutral"}>
+                          {user.isActive ? "Active" : "Deactivated"}
+                        </Badge>
+                      </td>
+                      <td className="px-phi-13 py-phi-8">
+                        <Button asChild variant="secondary" size="sm">
+                          <Link href={`/admin/users/${user.id}`}>Edit</Link>
+                        </Button>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          ) : null}
+        </section>
+
+        <Card>
+          <CardHeader>
+            <CardTitle>Create user</CardTitle>
+          </CardHeader>
+          <CardBody>
+            <form
+              className="flex flex-col gap-phi-13"
+              onSubmit={form.handleSubmit((values) => mutation.mutate(values))}
+              noValidate
+            >
+              <Field label="Name" htmlFor="create-user-name" error={form.formState.errors.name?.message}>
+                <Input id="create-user-name" {...form.register("name")} />
+              </Field>
+              <Field label="Email" htmlFor="create-user-email" error={form.formState.errors.email?.message}>
+                <Input id="create-user-email" type="email" {...form.register("email")} />
+              </Field>
+              <Field label="Role" htmlFor="create-user-role" error={form.formState.errors.role?.message}>
+                <select
+                  id="create-user-role"
+                  className="h-10 w-full rounded-control border border-border bg-surface px-phi-13 text-body text-text"
+                  {...form.register("role")}
+                >
+                  <option value="EXECUTIVE">Executive</option>
+                  <option value="ADMIN">Admin</option>
+                </select>
+              </Field>
+              <Field
+                label="Temporary password"
+                htmlFor="create-user-password"
+                error={form.formState.errors.temporaryPassword?.message}
               >
-                <option value="EXECUTIVE">Executive</option>
-                <option value="ADMIN">Admin</option>
-              </select>
-            </Field>
-            <Field label="Temporary password" error={form.formState.errors.temporaryPassword?.message}>
-              <Input type="password" autoComplete="new-password" {...form.register("temporaryPassword")} />
-            </Field>
-            {mutation.isError ? (
-              <p role="alert" className="text-dense text-error-fg">
-                {mutation.error.message}
-              </p>
-            ) : null}
-            {created ? (
-              <p className="text-dense text-text-muted">
-                {created.name} must change the temporary password at first sign-in.
-              </p>
-            ) : null}
-            <Button type="submit" disabled={mutation.isPending}>
-              {mutation.isPending ? "Creating" : "Create user"}
-            </Button>
-          </form>
-        </CardBody>
-      </Card>
+                <PasswordInput
+                  id="create-user-password"
+                  autoComplete="new-password"
+                  {...form.register("temporaryPassword")}
+                />
+              </Field>
+              {mutation.isError ? (
+                <p role="alert" className="text-dense text-error-fg">
+                  {mutation.error.message}
+                </p>
+              ) : null}
+              {created ? (
+                <p className="text-dense text-text-muted">
+                  {created.name} must change the temporary password at first sign-in.
+                </p>
+              ) : null}
+              <Button type="submit" disabled={mutation.isPending}>
+                {mutation.isPending ? "Creating" : "Create user"}
+              </Button>
+            </form>
+          </CardBody>
+        </Card>
+      </div>
     </div>
   );
 }
 
 function Field({
   label,
+  htmlFor,
   error,
   children,
 }: {
   label: string;
+  htmlFor: string;
   error?: string;
   children: ReactNode;
 }) {
   return (
-    <label className="flex flex-col gap-phi-8 text-dense font-medium">
-      {label}
+    <div className="flex flex-col gap-phi-8 text-dense font-medium">
+      <label htmlFor={htmlFor}>{label}</label>
       {children}
       {error ? <span className="font-normal text-error-fg">{error}</span> : null}
-    </label>
+    </div>
   );
 }

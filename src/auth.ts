@@ -3,6 +3,9 @@ import Credentials from "next-auth/providers/credentials";
 import { authorizeCredentials } from "@/lib/auth/login";
 import { revokeSession } from "@/lib/auth/session";
 import { sessionMaxAgeSeconds } from "@/lib/auth/session";
+import { applyAuthUrl } from "@/lib/auth/url";
+
+applyAuthUrl();
 
 export const { handlers, auth, signIn, signOut } = NextAuth({
   trustHost: true,

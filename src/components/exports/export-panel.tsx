@@ -5,6 +5,7 @@ import { toast } from "sonner";
 import { useCurrentUser } from "@/components/auth/user-provider";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { Select } from "@/components/ui/select";
 import { readApiError } from "@/lib/leads/client";
 import { leadImportFields, leadImportHeaders } from "@/lib/imports/fields";
 
@@ -102,23 +103,22 @@ export function ExportPanel({ ids, match, onExported }: ExportPanelProps) {
   }
 
   return (
-    <section className="flex flex-col gap-phi-13 rounded-control border border-border bg-surface-raised p-phi-13">
-      <h2 className="text-subheading font-medium">Export</h2>
+    <section className="flex flex-col gap-phi-13">
+      <h2 className="text-body font-medium">Export current results</h2>
       <p className="text-dense text-text-muted">
         {ids.length > 0
           ? `Exporting ${ids.length} selected lead${ids.length === 1 ? "" : "s"}`
           : "Current matching results"}
       </p>
       <Input value={purpose} onChange={(event) => setPurpose(event.target.value)} aria-label="Export purpose" placeholder="Purpose or campaign name" />
-      <select
-        className="h-10 rounded-control border border-border bg-surface px-phi-8 text-dense"
+      <Select
         value={format}
         aria-label="Export format"
         onChange={(event) => setFormat(event.target.value === "CSV" ? "CSV" : "XLSX")}
       >
         <option value="XLSX">Excel .xlsx</option>
         <option value="CSV">CSV</option>
-      </select>
+      </Select>
       <div className="grid gap-phi-8 sm:grid-cols-2">
         {leadImportFields.map((field) => (
           <label key={field} className="flex items-center gap-phi-8 text-dense">

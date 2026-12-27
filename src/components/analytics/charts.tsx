@@ -16,6 +16,7 @@ import {
 } from "recharts";
 import { EmptyState } from "@/components/states/status-states";
 import { Card, CardBody, CardHeader, CardTitle } from "@/components/ui/card";
+import { cn } from "@/lib/utils";
 
 const tooltipStyle = {
   background: "var(--surface-raised)",
@@ -28,17 +29,21 @@ export function ChartCard({
   title,
   empty,
   children,
+  compact = false,
+  className,
 }: {
   title: string;
   empty: boolean;
   children: ReactNode;
+  compact?: boolean;
+  className?: string;
 }) {
   return (
-    <Card>
-      <CardHeader>
-        <CardTitle>{title}</CardTitle>
+    <Card className={cn("h-full", className)}>
+      <CardHeader className={compact ? "p-phi-13" : undefined}>
+        <CardTitle className={compact ? "text-body" : undefined}>{title}</CardTitle>
       </CardHeader>
-      <CardBody>
+      <CardBody className={compact ? "px-phi-13 pb-phi-13" : undefined}>
         {empty ? (
           <EmptyState
             title="No data in this range"
@@ -112,15 +117,19 @@ export function BreakdownChart({
 
 export function TimeseriesChart({
   points,
+  compact = false,
+  className,
 }: {
   points: { day: string; uploads: number; contacts: number }[];
+  compact?: boolean;
+  className?: string;
 }) {
   const reduced = useReducedMotion();
   const empty = points.every((point) => point.uploads === 0 && point.contacts === 0);
 
   return (
-    <ChartCard title="Uploads and contacts over time" empty={empty}>
-      <div className="h-80 w-full">
+    <ChartCard title="Uploads and contacts over time" empty={empty} compact={compact} className={className}>
+      <div className={compact ? "h-56 w-full" : "h-80 w-full"}>
         <ResponsiveContainer width="100%" height="100%">
           <LineChart data={points} margin={{ top: 8, right: 8, left: 0, bottom: 8 }}>
             <CartesianGrid stroke="var(--border)" vertical={false} />
@@ -146,10 +155,16 @@ export function TimeseriesChart({
           </LineChart>
         </ResponsiveContainer>
       </div>
-      <p className="mt-phi-8 text-dense text-text-muted">
-        Lime is uploads. Neutral is contacts. Open a day from the leads table with a created-date
-        filter.
-      </p>
+      <div className="mt-phi-8 flex flex-wrap items-center gap-phi-13 text-dense text-text-muted">
+        <span className="inline-flex items-center gap-phi-4">
+          <span className="size-2 rounded-full bg-chart" aria-hidden="true" />
+          Uploads
+        </span>
+        <span className="inline-flex items-center gap-phi-4">
+          <span className="size-2 rounded-full bg-text-muted" aria-hidden="true" />
+          Contacts
+        </span>
+      </div>
       <Link
         href={`/leads?filter=${encodeURIComponent(
           JSON.stringify({

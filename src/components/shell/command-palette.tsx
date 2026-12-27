@@ -49,6 +49,17 @@ export function CommandPalette() {
           No matching screen.
         </CommandEmpty>
         <CommandGroup heading="Screens" className="text-dense text-text-muted">
+          <CommandItem
+            value="Edit profile"
+            onSelect={() => {
+              router.push("/profile");
+              setOpen(false);
+            }}
+            className="flex cursor-pointer items-center justify-between rounded-control px-phi-13 py-phi-8 text-body text-text aria-selected:bg-surface-hover"
+          >
+            <span>Edit profile</span>
+            <span className="text-dense text-text-muted">Open</span>
+          </CommandItem>
           {navForRole(user.role).map((item) => (
             <CommandItem
               key={item.href}

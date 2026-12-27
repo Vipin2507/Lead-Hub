@@ -3,6 +3,9 @@ export async function register(): Promise<void> {
     return;
   }
 
+  const { applyAuthUrl } = await import("@/lib/auth/url");
+  applyAuthUrl();
+
   try {
     const { ensureBootstrapAdmin } = await import("@/lib/auth/bootstrap");
     await ensureBootstrapAdmin();

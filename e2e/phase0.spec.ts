@@ -30,8 +30,12 @@ test("shell renders the phase overview", async ({ page }) => {
 
 test("theme toggle switches class and keeps button contrast", async ({ page }) => {
   await page.goto("/showcase");
-  await page.getByTestId("theme-dark").click();
-  await expect(page.locator("html")).toHaveClass(/dark/);
+  const html = page.locator("html");
+  if (await html.evaluate((element) => element.classList.contains("dark"))) {
+    await page.getByTestId("theme-toggle").click();
+  }
+  await page.getByTestId("theme-toggle").click();
+  await expect(html).toHaveClass(/dark/);
 
   const dark = await page.getByTestId("primary-button").evaluate((element) => {
     const style = getComputedStyle(element);
@@ -41,8 +45,8 @@ test("theme toggle switches class and keeps button contrast", async ({ page }) =
     contrastFloor,
   );
 
-  await page.getByTestId("theme-light").click();
-  await expect(page.locator("html")).not.toHaveClass(/dark/);
+  await page.getByTestId("theme-toggle").click();
+  await expect(html).not.toHaveClass(/dark/);
 
   const light = await page.getByTestId("primary-button").evaluate((element) => {
     const style = getComputedStyle(element);
@@ -64,7 +68,7 @@ test("stored theme is applied without a manual toggle", async ({ page }) => {
 test("reduced motion shortens transitions", async ({ page }) => {
   await page.emulateMedia({ reducedMotion: "reduce" });
   await page.goto("/");
-  const duration = await page.getByTestId("theme-light").evaluate((element) => {
+  const duration = await page.getByTestId("theme-toggle").evaluate((element) => {
     return getComputedStyle(element).transitionDuration;
   });
   const milliseconds = duration.split(",").map((part) => {

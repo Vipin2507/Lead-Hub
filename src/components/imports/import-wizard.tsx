@@ -67,7 +67,7 @@ async function fetchImport(id: string): Promise<ImportDetail> {
   return payload.data;
 }
 
-export function ImportWizard() {
+export function ImportWizard({ maxMegabytes }: { maxMegabytes: number }) {
   const reduced = useReducedMotion();
   const queryClient = useQueryClient();
   const step = useImportStore((state) => state.step);
@@ -198,7 +198,7 @@ export function ImportWizard() {
           >
             <Upload className="size-5" aria-hidden="true" />
             <span className="text-body font-medium">Drop a .xlsx or .csv file</span>
-            <span className="text-dense text-text-muted">Up to 20 MB and 50,000 rows. .xls, .xlsm, and password-protected files are rejected.</span>
+            <span className="text-dense text-text-muted">Up to {maxMegabytes} MB and 50,000 rows. .xls, .xlsm, and password-protected files are rejected.</span>
             <input
               type="file"
               accept=".xlsx,.csv,text/csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"

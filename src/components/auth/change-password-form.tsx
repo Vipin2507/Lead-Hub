@@ -4,11 +4,12 @@ import { zodResolver } from "@hookform/resolvers/zod";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { useForm } from "react-hook-form";
+import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
+import { PasswordInput } from "@/components/ui/password-input";
 import { changePasswordSchema, type ChangePasswordInput } from "@/lib/schemas/auth";
 
-export function ChangePasswordForm() {
+export function ChangePasswordForm({ stayOnPage = false }: { stayOnPage?: boolean }) {
   const router = useRouter();
   const [formError, setFormError] = useState<string | null>(null);
   const form = useForm<ChangePasswordInput>({
@@ -36,6 +37,13 @@ export function ChangePasswordForm() {
           ? payload.error.message
           : "The password could not be changed.";
       setFormError(message);
+      return;
+    }
+
+    form.reset({ currentPassword: "", nextPassword: "", confirmPassword: "" });
+    if (stayOnPage) {
+      toast.success("Password changed.");
+      router.refresh();
       return;
     }
 
@@ -96,7 +104,7 @@ function PasswordField({
       <label htmlFor={id} className="text-dense font-medium">
         {label}
       </label>
-      <Input id={id} type="password" autoComplete={autoComplete} aria-invalid={Boolean(error)} {...registration} />
+      <PasswordInput id={id} autoComplete={autoComplete} aria-invalid={Boolean(error)} {...registration} />
       {error ? <p className="text-dense text-error-fg">{error}</p> : null}
     </div>
   );

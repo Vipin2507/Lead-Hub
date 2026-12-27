@@ -12,6 +12,8 @@ export const leadStatuses = [
   "UNSUBSCRIBED",
 ] as const;
 
+export type LeadStatus = (typeof leadStatuses)[number];
+
 const optionalText = z.string().trim().max(5000).optional();
 
 const optionalUrl = z

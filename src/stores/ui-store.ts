@@ -13,7 +13,7 @@ type UiState = {
 };
 
 export const useUiStore = create<UiState>((set) => ({
-  sidebarCollapsed: false,
+  sidebarCollapsed: true,
   mobileNavOpen: false,
   commandOpen: false,
   toggleSidebar: () =>

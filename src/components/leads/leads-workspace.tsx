@@ -2,18 +2,21 @@
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useVirtualizer } from "@tanstack/react-virtual";
-import { motion, useReducedMotion } from "framer-motion";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
 import { useCurrentUser } from "@/components/auth/user-provider";
 import { ExportPanel } from "@/components/exports/export-panel";
+import { LeadDialog } from "@/components/leads/lead-dialog";
 import { LeadFilters } from "@/components/leads/lead-filters";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { Checkbox } from "@/components/ui/checkbox";
 import { EmptyState, ErrorState } from "@/components/states/status-states";
+import { DatePicker } from "@/components/ui/date-picker";
 import { Input } from "@/components/ui/input";
+import { Select } from "@/components/ui/select";
 import { Skeleton } from "@/components/ui/skeleton";
 import { readApiError } from "@/lib/leads/client";
 import {
@@ -31,6 +34,7 @@ import {
   type ColumnState,
   type FilterDocument,
 } from "@/lib/schemas/filter";
+import { leadStatusLabels } from "@/lib/analytics/query";
 import { leadStatuses } from "@/lib/schemas/lead";
 import { useLeadStore } from "@/stores/lead-store";
 
@@ -64,7 +68,6 @@ function readFilter(raw: string | null): FilterDocument {
 
 export function LeadsWorkspace() {
   const user = useCurrentUser();
-  const reduced = useReducedMotion();
   const router = useRouter();
   const searchParams = useSearchParams();
   const queryClient = useQueryClient();
@@ -106,6 +109,9 @@ export function LeadsWorkspace() {
   const drawerId = useLeadStore((state) => state.drawerId);
   const setDrawerId = useLeadStore((state) => state.setDrawerId);
   const [paste, setPaste] = useState("");
+  const [quickAddOpen, setQuickAddOpen] = useState(false);
+  const [columnsOpen, setColumnsOpen] = useState(false);
+  const [exportOpen, setExportOpen] = useState(false);
   const [bulkStatus, setBulkStatus] = useState("CONTACTED");
   const [searchDraft, setSearchDraft] = useState(q);
   const [viewName, setViewName] = useState("");
@@ -136,22 +142,6 @@ export function LeadsWorkspace() {
     estimateSize: () => 48,
     overscan: 8,
   });
-  const drawerLead = useMemo(() => rows.find((lead) => lead.id === drawerId) ?? null, [rows, drawerId]);
-  const drawerCloseRef = useRef<HTMLButtonElement>(null);
-
-  useEffect(() => {
-    if (!drawerLead) {
-      return;
-    }
-    drawerCloseRef.current?.focus();
-    function onKeyDown(event: KeyboardEvent) {
-      if (event.key === "Escape") {
-        setDrawerId(null);
-      }
-    }
-    window.addEventListener("keydown", onKeyDown);
-    return () => window.removeEventListener("keydown", onKeyDown);
-  }, [drawerLead, setDrawerId]);
   const gridTemplate = `40px ${columns.map((column) => `${columnWidth(columnState, column)}px`).join(" ")}`;
 
   useEffect(() => {
@@ -257,19 +247,6 @@ export function LeadsWorkspace() {
       params.set("sort", next[0]?.field ?? "updatedAt");
       params.set("dir", next[0]?.dir ?? "desc");
     });
-  }
-
-  async function saveInline(lead: PublicLead, field: "companyName" | "email", value: string) {
-    const response = await fetch(`/api/leads/${lead.id}`, {
-      method: "PATCH",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ [field]: value }),
-    });
-    if (!response.ok) {
-      toast.error(await readApiError(response));
-      return;
-    }
-    await queryClient.invalidateQueries({ queryKey: ["leads"] });
   }
 
   async function submitPaste() {
@@ -382,12 +359,11 @@ export function LeadsWorkspace() {
   const total = leadsQuery.data?.meta.total ?? 0;
 
   return (
-    <div className="flex flex-col gap-phi-21">
-      <header className="flex flex-col gap-phi-13 lg:flex-row lg:items-end lg:justify-between">
-        <div className="flex flex-col gap-phi-8">
-          <p className="text-dense font-medium text-link">Leads</p>
-          <h1 className="text-heading font-medium tracking-tight">Lead table</h1>
-          <p className="text-text-muted">
+    <div className="flex flex-col gap-phi-8">
+      <header className="flex flex-col gap-phi-8 sm:flex-row sm:items-center sm:justify-between">
+        <div className="flex flex-wrap items-baseline gap-phi-8">
+          <h1 className="text-subheading font-medium tracking-tight">Lead table</h1>
+          <p className="text-dense text-text-muted">
             {leadsQuery.data ? `${total} lead${total === 1 ? "" : "s"}` : "Loading leads"}
           </p>
         </div>
@@ -410,11 +386,10 @@ export function LeadsWorkspace() {
         onChange={applyFilter}
       />
 
-      <div className="flex flex-col gap-phi-8 rounded-control border border-border p-phi-13 lg:flex-row lg:flex-wrap lg:items-end">
-        <label className="flex min-w-40 flex-col gap-phi-4 text-dense">
-          Saved views
-          <select
-            className="h-10 rounded-control border border-border bg-surface px-phi-8"
+      <div className="flex flex-col gap-phi-8 rounded-control border border-border bg-surface-raised p-phi-8 shadow-card">
+        <div className="flex flex-col gap-phi-8 lg:flex-row lg:flex-wrap lg:items-center">
+          <Select
+            className="lg:w-48"
             defaultValue=""
             aria-label="Saved views"
             onChange={(event) => {
@@ -433,124 +408,152 @@ export function LeadsWorkspace() {
               });
             }}
           >
-            <option value="">Choose a view</option>
+            <option value="">Saved views</option>
             {(viewsQuery.data ?? []).map((view) => (
               <option key={view.id} value={view.id}>
                 {view.name}
               </option>
             ))}
-          </select>
-        </label>
-        <Input value={viewName} onChange={(event) => setViewName(event.target.value)} aria-label="View name" placeholder="View name" />
-        <Button variant="secondary" onClick={() => void saveView()}>
-          Save view
-        </Button>
-        <details className="rounded-control border border-border px-phi-13 py-phi-8">
-          <summary className="cursor-pointer text-dense">Columns</summary>
-          <div className="mt-phi-8 flex max-h-64 flex-col gap-phi-8 overflow-auto">
-            {(columnState.order.length ? columnState.order : defaultColumnState.order).map((id, index, order) => {
-              const label = visibleColumns({ ...defaultColumnState, hidden: [] }).find((column) => column.id === id)?.label ?? id;
-              return (
-              <div key={id} className="flex flex-wrap items-center gap-phi-8 text-dense">
-                <label className="flex items-center gap-phi-8">
-                  <input
-                    type="checkbox"
-                    checked={!columnState.hidden.includes(id)}
-                    onChange={(event) => {
-                      const hidden = event.target.checked
-                        ? columnState.hidden.filter((item) => item !== id)
-                        : [...columnState.hidden, id];
-                      applyColumns({ ...columnState, hidden });
-                    }}
-                  />
-                  {label}
-                </label>
-                <Button
-                  size="sm"
-                  variant="ghost"
-                  disabled={index === 0}
-                  onClick={() => {
-                    const next = [...order];
-                    const current = next[index];
-                    const previous = next[index - 1];
-                    if (!current || !previous) return;
-                    next[index - 1] = current;
-                    next[index] = previous;
-                    applyColumns({ ...columnState, order: next });
-                  }}
-                >
-                  Up
-                </Button>
-                <Button
-                  size="sm"
-                  variant="ghost"
-                  disabled={index === order.length - 1}
-                  onClick={() => {
-                    const next = [...order];
-                    const current = next[index];
-                    const following = next[index + 1];
-                    if (!current || !following) return;
-                    next[index + 1] = current;
-                    next[index] = following;
-                    applyColumns({ ...columnState, order: next });
-                  }}
-                >
-                  Down
-                </Button>
-                <Button
-                  size="sm"
-                  variant="ghost"
-                  onClick={() => {
-                    const pinned = columnState.pinned.includes(id)
-                      ? columnState.pinned.filter((item) => item !== id)
-                      : [...columnState.pinned, id];
-                    applyColumns({ ...columnState, pinned });
-                  }}
-                >
-                  {columnState.pinned.includes(id) ? "Unpin" : "Pin"}
-                </Button>
-                <input
-                  type="range"
-                  min={80}
-                  max={420}
-                  value={columnState.widths[id] ?? 160}
-                  aria-label={`Resize ${id}`}
-                  onChange={(event) =>
-                    applyColumns({
-                      ...columnState,
-                      widths: { ...columnState.widths, [id]: Number(event.target.value) },
-                    })
-                  }
-                />
-              </div>
-            );
-            })}
-          </div>
-        </details>
-      </div>
-
-      {selectedIds.length > 0 || total > 0 ? (
-        <div className="flex flex-wrap items-center gap-phi-8 rounded-control border border-border bg-surface-raised p-phi-13">
-          {selectedIds.length > 0 ? <p className="text-dense">{selectedIds.length} selected</p> : null}
+          </Select>
+          <Input
+            className="lg:w-44"
+            value={viewName}
+            onChange={(event) => setViewName(event.target.value)}
+            aria-label="View name"
+            placeholder="View name"
+          />
+          <Button variant="secondary" onClick={() => void saveView()}>
+            Save view
+          </Button>
+          <Button
+            type="button"
+            variant="secondary"
+            aria-expanded={columnsOpen}
+            onClick={() => setColumnsOpen((current) => !current)}
+          >
+            Columns
+          </Button>
           {total > 0 ? (
             <Button variant="secondary" onClick={() => void selectAllMatching()}>
               Select all {total} matching
             </Button>
           ) : null}
+          <Input
+            className="lg:w-44"
+            value={listName}
+            onChange={(event) => setListName(event.target.value)}
+            aria-label="List name"
+            placeholder="List name"
+          />
+          <Button variant="secondary" disabled={selectedIds.length === 0} onClick={() => void createList("selection")}>
+            List from selection
+          </Button>
+          <Button variant="secondary" onClick={() => void createList("filter")}>
+            List from results
+          </Button>
+          <Button variant="secondary" onClick={() => void createList("smart")}>
+            Smart list
+          </Button>
+        </div>
+        {columnsOpen ? (
+          <div className="flex max-h-64 flex-col gap-phi-8 overflow-auto rounded-control border border-border bg-surface p-phi-13">
+            {(columnState.order.length ? columnState.order : defaultColumnState.order).map((id, index, order) => {
+              const label = visibleColumns({ ...defaultColumnState, hidden: [] }).find((column) => column.id === id)?.label ?? id;
+              return (
+                <div key={id} className="flex flex-wrap items-center gap-phi-8 text-dense">
+                  <label className="flex min-w-36 items-center gap-phi-8">
+                    <Checkbox
+                      checked={!columnState.hidden.includes(id)}
+                      onChange={(event) => {
+                        const hidden = event.target.checked
+                          ? columnState.hidden.filter((item) => item !== id)
+                          : [...columnState.hidden, id];
+                        applyColumns({ ...columnState, hidden });
+                      }}
+                    />
+                    {label}
+                  </label>
+                  <Button
+                    size="sm"
+                    variant="ghost"
+                    disabled={index === 0}
+                    onClick={() => {
+                      const next = [...order];
+                      const current = next[index];
+                      const previous = next[index - 1];
+                      if (!current || !previous) return;
+                      next[index - 1] = current;
+                      next[index] = previous;
+                      applyColumns({ ...columnState, order: next });
+                    }}
+                  >
+                    Up
+                  </Button>
+                  <Button
+                    size="sm"
+                    variant="ghost"
+                    disabled={index === order.length - 1}
+                    onClick={() => {
+                      const next = [...order];
+                      const current = next[index];
+                      const following = next[index + 1];
+                      if (!current || !following) return;
+                      next[index + 1] = current;
+                      next[index] = following;
+                      applyColumns({ ...columnState, order: next });
+                    }}
+                  >
+                    Down
+                  </Button>
+                  <Button
+                    size="sm"
+                    variant="ghost"
+                    onClick={() => {
+                      const pinned = columnState.pinned.includes(id)
+                        ? columnState.pinned.filter((item) => item !== id)
+                        : [...columnState.pinned, id];
+                      applyColumns({ ...columnState, pinned });
+                    }}
+                  >
+                    {columnState.pinned.includes(id) ? "Unpin" : "Pin"}
+                  </Button>
+                  <input
+                    type="range"
+                    min={80}
+                    max={420}
+                    value={columnState.widths[id] ?? 160}
+                    aria-label={`Resize ${id}`}
+                    onChange={(event) =>
+                      applyColumns({
+                        ...columnState,
+                        widths: { ...columnState.widths, [id]: Number(event.target.value) },
+                      })
+                    }
+                  />
+                </div>
+              );
+            })}
+          </div>
+        ) : null}
+      </div>
+
+      {selectedIds.length > 0 ? (
+        <div className="flex flex-wrap items-center gap-phi-8 rounded-control border border-border bg-surface-raised p-phi-8 shadow-card">
+          <p className="text-dense">{selectedIds.length} selected</p>
           {selectedIds.length > 0 ? (
             <>
-              <select
-                className="h-10 rounded-control border border-border bg-surface px-phi-8 text-dense"
+              <Select
+                className="w-auto"
                 value={bulkStatus}
                 onChange={(event) => setBulkStatus(event.target.value)}
                 aria-label="Bulk status"
               >
                 {leadStatuses.map((status) => (
                   <option key={status} value={status}>
-                    {status.replaceAll("_", " ")}
+                    {leadStatusLabels[status]}
                   </option>
                 ))}
-              </select>
+              </Select>
               <Button
                 variant="secondary"
                 onClick={() => bulk.mutate({ ids: selectedIds, action: "status", status: bulkStatus })}
@@ -614,26 +617,16 @@ export function LeadsWorkspace() {
               )}
             </>
           ) : null}
-          <Input value={listName} onChange={(event) => setListName(event.target.value)} aria-label="List name" placeholder="List name" />
-          <Button variant="secondary" disabled={selectedIds.length === 0} onClick={() => void createList("selection")}>
-            List from selection
-          </Button>
-          <Button variant="secondary" onClick={() => void createList("filter")}>
-            List from results
-          </Button>
-          <Button variant="secondary" onClick={() => void createList("smart")}>
-            Smart list
-          </Button>
           {selectedIds.length > 0 ? (
             <>
-              <Input
-                type="date"
+              <DatePicker
                 value={contactDate}
-                onChange={(event) => setContactDate(event.target.value)}
+                onChange={setContactDate}
                 aria-label="Contact date"
+                className="w-40"
               />
-              <select
-                className="h-10 rounded-control border border-border bg-surface px-phi-8 text-dense"
+              <Select
+                className="w-auto min-w-40"
                 value={contactTemplate}
                 aria-label="Contact template"
                 onChange={(event) => setContactTemplate(event.target.value)}
@@ -644,7 +637,7 @@ export function LeadsWorkspace() {
                     {template.srNo} · {template.name}
                   </option>
                 ))}
-              </select>
+              </Select>
               <Button
                 variant="secondary"
                 onClick={async () => {
@@ -673,23 +666,6 @@ export function LeadsWorkspace() {
         </div>
       ) : null}
 
-      {total > 0 ? (
-        <ExportPanel
-          ids={selectedIds}
-          match={{
-            q: q || undefined,
-            filter: filterRaw ?? undefined,
-            archived: archived === "1" ? "1" : "0",
-            listId: listId || undefined,
-          }}
-          onExported={() => {
-            clearSelected();
-            void queryClient.invalidateQueries({ queryKey: ["leads"] });
-            void queryClient.invalidateQueries({ queryKey: ["exports"] });
-          }}
-        />
-      ) : null}
-
       {leadsQuery.isLoading ? <Skeleton className="h-40 w-full" /> : null}
       {leadsQuery.isError ? <ErrorState /> : null}
       {leadsQuery.data && rows.length === 0 ? (
@@ -710,30 +686,29 @@ export function LeadsWorkspace() {
 
       {rows.length > 0 ? (
         <>
-          <div className="hidden overflow-hidden rounded-control border border-border lg:block">
-            <div
-              className="grid gap-phi-8 bg-surface-hover px-phi-13 py-phi-8 text-dense text-text-muted"
-              style={{ gridTemplateColumns: gridTemplate }}
-            >
-              <input
-                type="checkbox"
-                aria-label="Select all leads on this page"
-                checked={rows.length > 0 && rows.every((lead) => selectedIds.includes(lead.id))}
-                onChange={(event) => setSelected(event.target.checked ? rows.map((lead) => lead.id) : [])}
-              />
-              {columns.map((column) => (
-                <button
-                  key={column.id}
-                  type="button"
-                  className={`truncate text-left ${columnState.pinned.includes(column.id) ? "sticky left-10 bg-surface-hover" : ""}`}
-                  onClick={(event) => column.sortField && toggleSort(column.sortField, event.shiftKey)}
-                >
-                  {column.label}
-                </button>
-              ))}
-            </div>
-            <div ref={scrollRef} className="max-h-[560px] overflow-auto">
-              <div className="relative" style={{ height: virtualizer.getTotalSize() }}>
+          <div className="hidden overflow-hidden rounded-control border border-border bg-surface-raised shadow-card lg:block">
+            <div ref={scrollRef} className="max-h-[min(640px,calc(100dvh-18rem))] overflow-auto">
+              <div
+                className="sticky top-0 z-10 grid min-w-max gap-phi-8 bg-surface-hover px-phi-13 py-phi-8 text-dense text-text-muted"
+                style={{ gridTemplateColumns: gridTemplate }}
+              >
+                <Checkbox
+                  aria-label="Select all leads on this page"
+                  checked={rows.length > 0 && rows.every((lead) => selectedIds.includes(lead.id))}
+                  onChange={(event) => setSelected(event.target.checked ? rows.map((lead) => lead.id) : [])}
+                />
+                {columns.map((column) => (
+                  <button
+                    key={column.id}
+                    type="button"
+                    className={`truncate text-left ${columnState.pinned.includes(column.id) ? "sticky left-10 bg-surface-hover" : ""}`}
+                    onClick={(event) => column.sortField && toggleSort(column.sortField, event.shiftKey)}
+                  >
+                    {column.label}
+                  </button>
+                ))}
+              </div>
+              <div className="relative min-w-max" style={{ height: virtualizer.getTotalSize() }}>
                 {virtualizer.getVirtualItems().map((item) => {
                   const lead = rows[item.index];
                   if (!lead) {
@@ -742,27 +717,27 @@ export function LeadsWorkspace() {
                   return (
                     <div
                       key={lead.id}
-                      className="absolute left-0 grid w-full items-center gap-phi-8 border-t border-border px-phi-13 text-dense"
+                      className="absolute left-0 grid w-full min-w-max cursor-pointer items-center gap-phi-8 border-t border-border px-phi-13 text-dense transition-colors duration-150 hover:bg-surface-hover"
                       style={{
                         height: item.size,
                         transform: `translateY(${item.start}px)`,
                         gridTemplateColumns: gridTemplate,
                       }}
+                      onClick={() => setDrawerId(lead.id)}
                     >
-                      <input
-                        type="checkbox"
-                        aria-label={`Select ${lead.companyName}`}
-                        checked={selectedIds.includes(lead.id)}
-                        onChange={() => toggleSelected(lead.id)}
-                      />
+                      <span onClick={(event) => event.stopPropagation()}>
+                        <Checkbox
+                          aria-label={`Select ${lead.companyName}`}
+                          checked={selectedIds.includes(lead.id)}
+                          onChange={() => toggleSelected(lead.id)}
+                        />
+                      </span>
                       {columns.map((column) => (
                         <LeadCell
                           key={column.id}
                           lead={lead}
                           columnId={column.id}
                           pinned={columnState.pinned.includes(column.id)}
-                          onOpen={() => setDrawerId(lead.id)}
-                          onSave={saveInline}
                         />
                       ))}
                     </div>
@@ -774,22 +749,21 @@ export function LeadsWorkspace() {
 
           <div className="flex flex-col gap-phi-8 lg:hidden">
             {rows.map((lead) => (
-              <article key={lead.id} className="rounded-control border border-border bg-surface-raised p-phi-13">
+              <article
+                key={lead.id}
+                className="cursor-pointer rounded-control border border-border bg-surface-raised p-phi-13 shadow-card"
+                onClick={() => setDrawerId(lead.id)}
+              >
                 <div className="flex items-start justify-between gap-phi-8">
                   <div>
                     <p className="font-medium">{lead.companyName}</p>
                     <p className="text-dense text-text-muted">{lead.email}</p>
                   </div>
-                  <Badge tone="neutral">{lead.status.replaceAll("_", " ")}</Badge>
+                  <Badge tone="neutral">{leadStatusLabels[lead.status]}</Badge>
                 </div>
-                <div className="mt-phi-8 flex gap-phi-8">
-                  <Button size="sm" variant="secondary" onClick={() => setDrawerId(lead.id)}>
-                    Preview
-                  </Button>
-                  <Button asChild size="sm" variant="ghost">
-                    <Link href={`/leads/${lead.id}`}>Open</Link>
-                  </Button>
-                </div>
+                <p className="mt-phi-4 text-dense text-text-muted">
+                  {[lead.industry, lead.poc, lead.designation].filter(Boolean).join(" · ") || "Open for full details"}
+                </p>
               </article>
             ))}
           </div>
@@ -818,63 +792,69 @@ export function LeadsWorkspace() {
         </div>
       ) : null}
 
-      <section className="flex flex-col gap-phi-8">
-        <h2 className="text-subheading font-medium">Quick add</h2>
-        <p className="text-dense text-text-muted">
-          Paste rows from Excel. Columns follow the sample order, starting with first name, last name, company, and email.
-        </p>
-        <textarea
-          className="min-h-24 rounded-control border border-border bg-surface px-phi-13 py-phi-8 text-dense"
-          value={paste}
-          onChange={(event) => setPaste(event.target.value)}
-          aria-label="Paste leads from Excel"
-        />
-        <div>
-          <Button variant="secondary" onClick={() => void submitPaste()} disabled={!paste.trim()}>
-            Add pasted rows
-          </Button>
-        </div>
+      {total > 0 ? (
+        <section className="rounded-control border border-border bg-surface-raised shadow-card">
+          <button
+            type="button"
+            className="flex w-full items-center justify-between px-phi-13 py-phi-8 text-left"
+            aria-expanded={exportOpen}
+            onClick={() => setExportOpen((current) => !current)}
+          >
+            <span className="text-body font-medium">Export</span>
+            <span className="text-dense text-text-muted">{exportOpen ? "Hide" : "Show"}</span>
+          </button>
+          {exportOpen ? (
+            <div className="border-t border-border p-phi-13">
+              <ExportPanel
+                ids={selectedIds}
+                match={{
+                  q: q || undefined,
+                  filter: filterRaw ?? undefined,
+                  archived: archived === "1" ? "1" : "0",
+                  listId: listId || undefined,
+                }}
+                onExported={() => {
+                  clearSelected();
+                  void queryClient.invalidateQueries({ queryKey: ["leads"] });
+                  void queryClient.invalidateQueries({ queryKey: ["exports"] });
+                }}
+              />
+            </div>
+          ) : null}
+        </section>
+      ) : null}
+
+      <section className="rounded-control border border-border bg-surface-raised shadow-card">
+        <button
+          type="button"
+          className="flex w-full items-center justify-between px-phi-13 py-phi-8 text-left"
+          aria-expanded={quickAddOpen}
+          onClick={() => setQuickAddOpen((current) => !current)}
+        >
+          <span className="text-body font-medium">Quick add</span>
+          <span className="text-dense text-text-muted">{quickAddOpen ? "Hide" : "Show"}</span>
+        </button>
+        {quickAddOpen ? (
+          <div className="flex flex-col gap-phi-8 border-t border-border p-phi-13">
+            <p className="text-dense text-text-muted">
+              Paste rows from Excel. Columns follow the sample order, starting with first name, last name, company, and email.
+            </p>
+            <textarea
+              className="min-h-24 rounded-control border border-border bg-surface px-phi-13 py-phi-8 text-dense"
+              value={paste}
+              onChange={(event) => setPaste(event.target.value)}
+              aria-label="Paste leads from Excel"
+            />
+            <div>
+              <Button variant="secondary" onClick={() => void submitPaste()} disabled={!paste.trim()}>
+                Add pasted rows
+              </Button>
+            </div>
+          </div>
+        ) : null}
       </section>
 
-      {drawerLead ? (
-        <motion.aside
-          role="dialog"
-          aria-modal="true"
-          aria-labelledby="lead-drawer-title"
-          className="fixed inset-y-0 right-0 z-30 w-[min(38.2vw,420px)] overflow-auto border-l border-border bg-surface p-phi-21 shadow-none max-lg:w-full"
-          initial={false}
-          animate={reduced ? { opacity: 1, x: 0 } : { opacity: [0, 1], x: [24, 0] }}
-          transition={{ duration: reduced ? 0 : 0.22, ease: "easeOut" }}
-        >
-          <div className="flex items-start justify-between gap-phi-8">
-            <h2 id="lead-drawer-title" className="text-subheading font-medium">
-              {drawerLead.companyName}
-            </h2>
-            <Button ref={drawerCloseRef} variant="ghost" onClick={() => setDrawerId(null)}>
-              Close
-            </Button>
-          </div>
-          <dl className="mt-phi-13 flex flex-col gap-phi-8 text-dense">
-            <div>
-              <dt className="text-text-muted">Email</dt>
-              <dd>{drawerLead.email}</dd>
-            </div>
-            <div>
-              <dt className="text-text-muted">Owner</dt>
-              <dd>{drawerLead.ownerName}</dd>
-            </div>
-            <div>
-              <dt className="text-text-muted">Status</dt>
-              <dd>{drawerLead.status.replaceAll("_", " ")}</dd>
-            </div>
-          </dl>
-          <div className="mt-phi-13">
-            <Button asChild>
-              <Link href={`/leads/${drawerLead.id}`}>Open lead</Link>
-            </Button>
-          </div>
-        </motion.aside>
-      ) : null}
+      <LeadDialog leadId={drawerId} onClose={() => setDrawerId(null)} />
     </div>
   );
 }
@@ -883,66 +863,18 @@ function LeadCell({
   lead,
   columnId,
   pinned,
-  onOpen,
-  onSave,
 }: {
   lead: PublicLead;
   columnId: LeadColumnId;
   pinned: boolean;
-  onOpen: () => void;
-  onSave: (lead: PublicLead, field: "companyName" | "email", value: string) => Promise<void>;
 }) {
   const pinClass = pinned ? "sticky left-10 bg-surface" : "";
-  if (columnId === "companyName" || columnId === "email") {
-    return (
-      <div className={pinClass}>
-        <InlineCell value={lead[columnId]} onSave={(value) => void onSave(lead, columnId, value)} />
-      </div>
-    );
-  }
   if (columnId === "status") {
     return (
       <div className={pinClass}>
-        <Badge tone="neutral">{lead.status.replaceAll("_", " ")}</Badge>
+        <Badge tone="neutral">{leadStatusLabels[lead.status]}</Badge>
       </div>
     );
   }
-  return (
-    <button type="button" className={`truncate text-left ${pinClass}`} onClick={onOpen}>
-      {cellValue(lead, columnId)}
-    </button>
-  );
-}
-
-function InlineCell({ value, onSave }: { value: string; onSave: (value: string) => void }) {
-  const [editing, setEditing] = useState(false);
-  const [draft, setDraft] = useState(value);
-  if (!editing) {
-    return (
-      <button
-        type="button"
-        className="truncate text-left"
-        onDoubleClick={() => {
-          setDraft(value);
-          setEditing(true);
-        }}
-      >
-        {value}
-      </button>
-    );
-  }
-  return (
-    <input
-      className="h-8 w-full rounded-control border border-border bg-surface px-phi-8 text-dense"
-      value={draft}
-      autoFocus
-      onChange={(event) => setDraft(event.target.value)}
-      onBlur={() => {
-        setEditing(false);
-        if (draft.trim() && draft !== value) {
-          onSave(draft.trim());
-        }
-      }}
-    />
-  );
+  return <p className={`truncate ${pinClass}`}>{cellValue(lead, columnId)}</p>;
 }

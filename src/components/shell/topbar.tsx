@@ -1,20 +1,15 @@
 "use client";
 
-import { useQueryClient } from "@tanstack/react-query";
 import { Menu, Search } from "lucide-react";
-import { signOut } from "next-auth/react";
 import { Suspense } from "react";
-import { useCurrentUser } from "@/components/auth/user-provider";
 import { Breadcrumbs } from "@/components/shell/breadcrumbs";
+import { ProfileMenu } from "@/components/shell/profile-menu";
 import { ThemeToggle } from "@/components/shell/theme-toggle";
-import { Button } from "@/components/ui/button";
 import { useUiStore } from "@/stores/ui-store";
 
 export function Topbar() {
   const setMobileNavOpen = useUiStore((state) => state.setMobileNavOpen);
   const setCommandOpen = useUiStore((state) => state.setCommandOpen);
-  const user = useCurrentUser();
-  const queryClient = useQueryClient();
 
   return (
     <header className="flex h-16 min-w-0 items-center gap-phi-8 border-b border-border px-phi-13 sm:gap-phi-13 lg:px-phi-21">
@@ -32,7 +27,7 @@ export function Topbar() {
           <Breadcrumbs />
         </Suspense>
       </div>
-      <div className="ml-auto flex shrink-0 items-center gap-phi-8">
+      <div className="ml-auto flex min-w-0 items-center gap-phi-4">
         <button
           type="button"
           data-testid="open-command"
@@ -52,18 +47,7 @@ export function Topbar() {
           <Search className="size-4" />
         </button>
         <ThemeToggle />
-        <span className="hidden max-w-40 truncate text-dense text-text-muted md:inline">{user.name}</span>
-        <Button
-          variant="ghost"
-          size="sm"
-          className="whitespace-nowrap"
-          onClick={() => {
-            queryClient.clear();
-            void signOut({ callbackUrl: "/login" });
-          }}
-        >
-          Sign out
-        </Button>
+        <ProfileMenu />
       </div>
     </header>
   );

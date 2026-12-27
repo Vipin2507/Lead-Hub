@@ -2,7 +2,7 @@
 
 import * as Dialog from "@radix-ui/react-dialog";
 import * as Tooltip from "@radix-ui/react-tooltip";
-import { PanelLeft, X } from "lucide-react";
+import { ChevronLeft, X } from "lucide-react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useEffect } from "react";
@@ -12,7 +12,7 @@ import { navForRole } from "@/lib/navigation";
 import { cn } from "@/lib/utils";
 import { useUiStore } from "@/stores/ui-store";
 
-const storageKey = "leadhub-sidebar";
+const storageKey = "leadhub-sidebar-v2";
 
 function NavLinks({ collapsed, onNavigate }: { collapsed: boolean; onNavigate?: () => void }) {
   const pathname = usePathname();
@@ -29,20 +29,23 @@ function NavLinks({ collapsed, onNavigate }: { collapsed: boolean; onNavigate?: 
         const content = (
           <>
             <Icon className="size-4 shrink-0" aria-hidden="true" />
-            {collapsed ? null : (
-              <span className="flex min-w-0 flex-1 items-center justify-between gap-phi-8">
-                <span className="truncate">{item.label}</span>
-                {item.available ? null : (
-                  <span className="text-dense text-text-muted">P{item.phase}</span>
-                )}
-              </span>
-            )}
+            <span
+              className={cn(
+                "flex min-w-0 items-center justify-between gap-phi-8 overflow-hidden whitespace-nowrap transition-opacity duration-[220ms] ease-out",
+                collapsed ? "pointer-events-none absolute opacity-0" : "flex-1 opacity-100",
+              )}
+            >
+              <span className="truncate">{item.label}</span>
+              {item.available ? null : (
+                <span className="text-dense text-text-muted">P{item.phase}</span>
+              )}
+            </span>
           </>
         );
 
         const className = cn(
-          "flex h-10 items-center gap-phi-8 rounded-control px-phi-8 text-dense transition-colors duration-150",
-          collapsed && "justify-center px-0",
+          "relative flex h-10 items-center gap-phi-8 rounded-control px-phi-8 text-dense transition-[color,background-color,padding] duration-[220ms] ease-out",
+          collapsed && "mx-auto size-10 justify-center gap-0 px-0",
           active && "bg-action text-on-action",
           !active && item.available && "text-text hover:bg-surface-hover",
           !item.available && "cursor-not-allowed text-text-muted",
@@ -52,6 +55,7 @@ function NavLinks({ collapsed, onNavigate }: { collapsed: boolean; onNavigate?: 
           <Link
             href={item.href}
             aria-current={active ? "page" : undefined}
+            aria-label={item.label}
             className={className}
             onClick={(event) => {
               event.preventDefault();
@@ -66,6 +70,7 @@ function NavLinks({ collapsed, onNavigate }: { collapsed: boolean; onNavigate?: 
             type="button"
             className={className}
             disabled
+            aria-label={item.label}
             title={`Arrives in phase ${item.phase}`}
           >
             {content}
@@ -102,7 +107,10 @@ export function Sidebar() {
   const toggle = useUiStore((state) => state.toggleSidebar);
 
   useEffect(() => {
-    if (window.localStorage.getItem(storageKey) === "collapsed") {
+    const stored = window.localStorage.getItem(storageKey);
+    if (stored === "expanded") {
+      setCollapsed(false);
+    } else if (stored === "collapsed") {
       setCollapsed(true);
     }
   }, [setCollapsed]);
@@ -117,28 +125,62 @@ export function Sidebar() {
     <aside
       aria-label="Sidebar"
       className={cn(
-        "hidden shrink-0 flex-col border-r border-border bg-surface lg:flex",
+        "relative hidden shrink-0 flex-col border-r border-border bg-surface transition-[width] duration-[220ms] ease-out lg:flex",
         collapsed ? "w-16" : "w-60",
       )}
     >
-      <div className={cn("flex h-16 items-center", collapsed ? "justify-center" : "px-phi-13")}>
-        <Logo collapsed={collapsed} />
-      </div>
-      <nav aria-label="Primary" className="flex-1 px-phi-8">
-        <NavLinks collapsed={collapsed} />
-      </nav>
-      <div className="p-phi-8">
-        <button
-          type="button"
-          onClick={onToggle}
-          aria-pressed={collapsed}
-          aria-label={collapsed ? "Expand sidebar" : "Collapse sidebar"}
-          className="flex h-10 w-full items-center justify-center gap-phi-8 rounded-control text-dense text-text-muted transition-colors duration-150 hover:bg-surface-hover hover:text-text"
+      <div className="flex min-h-0 flex-1 flex-col overflow-hidden">
+        <div
+          className={cn(
+            "flex h-16 items-center transition-[padding] duration-[220ms] ease-out",
+            collapsed ? "justify-center" : "px-phi-13",
+          )}
         >
-          <PanelLeft className="size-4" aria-hidden="true" />
-          {collapsed ? null : <span>Collapse</span>}
-        </button>
+          <button
+            type="button"
+            onClick={onToggle}
+            aria-pressed={collapsed}
+            aria-label={collapsed ? "Expand sidebar" : "Collapse sidebar"}
+            className="relative grid place-items-center rounded-control p-phi-4 transition-colors duration-150 hover:bg-surface-hover"
+          >
+            <span
+              className={cn(
+                "transition-opacity duration-[220ms] ease-out",
+                collapsed ? "opacity-100" : "pointer-events-none absolute opacity-0",
+              )}
+            >
+              <Logo collapsed />
+            </span>
+            <span
+              className={cn(
+                "transition-opacity duration-[220ms] ease-out",
+                collapsed ? "pointer-events-none absolute opacity-0" : "opacity-100",
+              )}
+            >
+              <Logo />
+            </span>
+          </button>
+        </div>
+        <nav aria-label="Primary" className={cn("flex-1", collapsed ? "px-0" : "px-phi-8")}>
+          <NavLinks collapsed={collapsed} />
+        </nav>
       </div>
+      <button
+        type="button"
+        data-testid="sidebar-toggle"
+        onClick={onToggle}
+        aria-pressed={collapsed}
+        aria-label={collapsed ? "Expand sidebar" : "Collapse sidebar"}
+        className="absolute top-[46px] -right-3 z-20 grid size-6 place-items-center rounded-full border border-border bg-surface text-text-muted transition-colors duration-150 hover:bg-surface-hover hover:text-text"
+      >
+        <ChevronLeft
+          className={cn(
+            "size-3.5 transition-transform duration-[220ms] ease-out",
+            collapsed && "rotate-180",
+          )}
+          aria-hidden="true"
+        />
+      </button>
     </aside>
   );
 }

@@ -141,5 +141,6 @@ export const pageTitles: Record<string, string> = {
   "/admin/audit": "Audit",
   "/login": "Sign in",
   "/change-password": "Change password",
+  "/profile": "Profile",
   "/forbidden": "No access",
 };

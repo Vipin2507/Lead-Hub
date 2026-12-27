@@ -61,6 +61,34 @@ export async function getUser(id: string): Promise<PublicUser | null> {
   return user ? toPublicUser(user) : null;
 }
 
+export async function updateOwnProfile(
+  userId: string,
+  name: string,
+  ip: string | null,
+): Promise<PublicUser> {
+  const current = await getDb().user.findUnique({ where: { id: userId } });
+  if (!current) {
+    throw new UserRuleError("not_found", "That user does not exist.", 404);
+  }
+
+  const user = await getDb().user.update({
+    where: { id: userId },
+    data: { name: name.trim() },
+  });
+
+  await writeAudit({
+    actorId: userId,
+    action: "PROFILE_UPDATED",
+    entity: "User",
+    entityId: user.id,
+    before: { name: current.name },
+    after: { name: user.name },
+    ip,
+  });
+
+  return toPublicUser(user);
+}
+
 export async function createUser(
   input: CreateUserInput,
   actorId: string,

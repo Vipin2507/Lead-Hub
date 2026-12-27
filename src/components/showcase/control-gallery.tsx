@@ -15,12 +15,14 @@ import { toast } from "sonner";
 import { EmptyState, ErrorState, NoPermissionState } from "@/components/states/status-states";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { DatePicker } from "@/components/ui/date-picker";
 import { Input } from "@/components/ui/input";
 import { Skeleton } from "@/components/ui/skeleton";
 import { fieldSampleSchema, type FieldSampleValues } from "@/lib/schemas/field-sample";
 
 export function ControlGallery() {
   const [confirmOpen, setConfirmOpen] = useState(false);
+  const [sampleDate, setSampleDate] = useState("2026-12-27");
   const form = useForm<FieldSampleValues>({
     resolver: zodResolver(fieldSampleSchema),
     defaultValues: { email: "" },
@@ -85,6 +87,16 @@ export function ControlGallery() {
             <Button type="submit">Check field</Button>
           </div>
         </form>
+      </section>
+
+      <section className="flex flex-col gap-phi-13">
+        <h2 className="text-subheading font-medium">Date</h2>
+        <p className="max-w-2xl text-text-muted">
+          Calendar picker uses lime for the selected day and Confirm. Adjacent-month days stay muted.
+        </p>
+        <div className="max-w-xs">
+          <DatePicker value={sampleDate} onChange={setSampleDate} aria-label="Sample date" />
+        </div>
       </section>
 
       <section className="flex flex-col gap-phi-13">

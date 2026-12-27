@@ -4,6 +4,7 @@ import { useQuery } from "@tanstack/react-query";
 import { motion, useReducedMotion } from "framer-motion";
 import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
+import type { ReactNode } from "react";
 import { useCurrentUser } from "@/components/auth/user-provider";
 import { BreakdownChart, Heatmap, TimeseriesChart } from "@/components/analytics/charts";
 import { DateRangeBar } from "@/components/analytics/date-range-bar";
@@ -11,6 +12,7 @@ import { CountUp } from "@/components/motion/count-up";
 import { EmptyState, ErrorState } from "@/components/states/status-states";
 import { Card, CardBody, CardHeader, CardTitle } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
+import { analyticsQueryString } from "@/lib/analytics/query";
 import { fieldHref, leadsDocumentHref, leadsHref, sizeHref } from "@/lib/analytics/links";
 import type { AnalyticsSummary, TimeseriesPoint } from "@/lib/analytics/service";
 import type { PublicUser } from "@/lib/users";
@@ -20,15 +22,7 @@ type SeriesResponse = { data: { range: { from: string; to: string }; points: Tim
 type UsersResponse = { data: PublicUser[] };
 
 function queryString(params: URLSearchParams): string {
-  const next = new URLSearchParams();
-  const from = params.get("from");
-  const to = params.get("to");
-  const ownerId = params.get("ownerId");
-  if (from) next.set("from", from);
-  if (to) next.set("to", to);
-  if (ownerId) next.set("ownerId", ownerId);
-  const encoded = next.toString();
-  return encoded ? `?${encoded}` : "";
+  return analyticsQueryString(params);
 }
 
 async function fetchSummary(search: string): Promise<SummaryResponse> {
@@ -59,7 +53,13 @@ function percent(value: number): string {
   return `${(value * 100).toFixed(1)}%`;
 }
 
-export function AnalyticsWorkspace({ mode }: { mode: "dashboard" | "analytics" }) {
+export function AnalyticsWorkspace({
+  mode,
+  aside,
+}: {
+  mode: "dashboard" | "analytics";
+  aside?: ReactNode;
+}) {
   const user = useCurrentUser();
   const reduced = useReducedMotion();
   const router = useRouter();
@@ -101,8 +101,8 @@ export function AnalyticsWorkspace({ mode }: { mode: "dashboard" | "analytics" }
     return (
       <div className="flex flex-col gap-phi-13">
         <Skeleton className="h-10 w-full" />
-        <Skeleton className="h-40 w-full" />
-        <Skeleton className="h-80 w-full" />
+        <Skeleton className={mode === "dashboard" ? "h-20 w-full" : "h-40 w-full"} />
+        <Skeleton className={mode === "dashboard" ? "h-56 w-full" : "h-80 w-full"} />
       </div>
     );
   }
@@ -116,18 +116,15 @@ export function AnalyticsWorkspace({ mode }: { mode: "dashboard" | "analytics" }
   const from = searchParams.get("from") ?? summary.range.from;
   const to = searchParams.get("to") ?? summary.range.to;
 
+  const unusedHref = leadsHref([
+    { field: "timesExported", op: "is", value: 0 },
+    { field: "timesContacted", op: "is", value: 0 },
+    { field: "status", op: "in_list", value: ["NEW", "IN_LIST", "EXPORTED"] },
+  ]);
   const kpis = [
     { label: "Total", value: summary.kpis.total, href: leadsHref([{ field: "createdAt", op: "custom_range", value: { from, to } }]) },
     { label: "New", value: summary.kpis.new, href: leadsHref([{ field: "status", op: "is", value: "NEW" }]) },
-    {
-      label: "Unused",
-      value: summary.kpis.unused,
-      href: leadsHref([
-        { field: "timesExported", op: "is", value: 0 },
-        { field: "timesContacted", op: "is", value: 0 },
-        { field: "status", op: "in_list", value: ["NEW", "IN_LIST", "EXPORTED"] },
-      ]),
-    },
+    { label: "Unused", value: summary.kpis.unused, href: unusedHref },
     { label: "Exported", value: summary.kpis.exported, href: leadsHref([{ field: "timesExported", op: "is_not", value: 0 }]) },
     {
       label: "Contacted",
@@ -158,16 +155,23 @@ export function AnalyticsWorkspace({ mode }: { mode: "dashboard" | "analytics" }
     { label: "Bounce rate", value: percent(summary.kpis.bounceRate), href: leadsHref([{ field: "status", op: "is", value: "BOUNCED" }]) },
     { label: "Reply rate", value: percent(summary.kpis.replyRate), href: leadsHref([{ field: "status", op: "in_list", value: ["REPLIED", "INTERESTED", "NOT_INTERESTED"] }]) },
   ];
+  const compact = mode === "dashboard";
+  const unusedShare = summary.kpis.total === 0 ? 0 : summary.kpis.unused / summary.kpis.total;
+  const contactedShare = summary.kpis.total === 0 ? 0 : summary.kpis.contacted / summary.kpis.total;
 
   return (
-    <div className="flex flex-col gap-phi-21">
-      <div className="flex flex-col gap-phi-13 lg:flex-row lg:items-end lg:justify-between">
-        <DateRangeBar from={from} to={to} onChange={updateRange} />
+    <div className={compact ? "flex flex-col gap-phi-13" : "flex flex-col gap-phi-21"}>
+      <div className="flex flex-col gap-phi-8 lg:flex-row lg:items-end lg:justify-between">
+        <DateRangeBar from={from} to={to} onChange={updateRange} compact={compact} />
         {user.role === "ADMIN" ? (
           <label className="flex flex-col gap-phi-4 text-dense">
             Executive
             <select
-              className="h-10 rounded-control border border-border bg-surface px-phi-13"
+              className={
+                compact
+                  ? "h-8 rounded-control border border-border bg-surface px-phi-8 text-dense"
+                  : "h-10 rounded-control border border-border bg-surface px-phi-13"
+              }
               value={searchParams.get("ownerId") ?? ""}
               onChange={(event) => updateOwner(event.target.value)}
             >
@@ -187,6 +191,74 @@ export function AnalyticsWorkspace({ mode }: { mode: "dashboard" | "analytics" }
           title="No leads in this range"
           description="Upload or add leads, then return to this screen."
         />
+      ) : compact ? (
+        <div className="overflow-hidden rounded-control border border-border bg-surface-raised">
+          <div className="grid grid-cols-3 divide-x divide-y divide-border sm:grid-cols-5 xl:grid-cols-9">
+            {kpis.map((item) => {
+              const queue = item.label === "Unused" && summary.kpis.unused > 0;
+              const idle = typeof item.value === "number" ? item.value === 0 : item.value === "0.0%";
+              return (
+                <Link
+                  key={item.label}
+                  href={item.href}
+                  className={
+                    queue
+                      ? "bg-primary-50 px-phi-8 py-phi-8 transition-colors duration-150 hover:bg-primary-100 dark:bg-primary-950 dark:hover:bg-primary-900"
+                      : "px-phi-8 py-phi-8 transition-colors duration-150 hover:bg-surface-hover"
+                  }
+                >
+                  <p className="text-[11px] font-medium uppercase tracking-wide text-text-muted">{item.label}</p>
+                  <p
+                    className={
+                      queue
+                        ? "text-body font-medium tabular-nums text-primary-900 dark:text-primary-500"
+                        : idle
+                          ? "text-body font-medium tabular-nums text-text-muted"
+                          : "text-body font-medium tabular-nums"
+                    }
+                  >
+                    {typeof item.value === "number" ? <CountUp value={item.value} /> : item.value}
+                  </p>
+                </Link>
+              );
+            })}
+          </div>
+          <div className="flex flex-col gap-phi-8 border-t border-border px-phi-8 py-phi-8 sm:flex-row sm:items-center sm:justify-between">
+            <div className="min-w-0 flex-1">
+              <div className="mb-phi-4 flex flex-wrap gap-x-phi-13 gap-y-phi-4 text-[12px] text-text-muted">
+                <span>
+                  Unused {summary.kpis.unused.toLocaleString()} of {summary.kpis.total.toLocaleString()}
+                </span>
+                <span>Contacted {summary.kpis.contacted.toLocaleString()}</span>
+                <span>Replied {summary.kpis.replied.toLocaleString()}</span>
+              </div>
+              <div className="flex h-2 overflow-hidden rounded-full bg-neutral-200 dark:bg-neutral-800" aria-hidden="true">
+                <span className="bg-action" style={{ width: `${Math.round(unusedShare * 100)}%` }} />
+                <span className="bg-neutral-800 dark:bg-neutral-200" style={{ width: `${Math.round(contactedShare * 100)}%` }} />
+              </div>
+            </div>
+            <div className="flex flex-wrap gap-phi-8">
+              <Link
+                href={unusedHref}
+                className="inline-flex h-8 items-center rounded-control bg-action px-phi-8 text-dense font-medium text-on-action hover:bg-action-hover"
+              >
+                Work unused leads
+              </Link>
+              <Link
+                href="/import"
+                className="inline-flex h-8 items-center rounded-control border border-border bg-surface px-phi-8 text-dense font-medium hover:bg-surface-hover"
+              >
+                Import
+              </Link>
+              <Link
+                href="/analytics"
+                className="inline-flex h-8 items-center rounded-control border border-border bg-surface px-phi-8 text-dense font-medium hover:bg-surface-hover"
+              >
+                Analytics
+              </Link>
+            </div>
+          </div>
+        </div>
       ) : (
         <div className="grid gap-phi-13 sm:grid-cols-2 xl:grid-cols-3">
           {kpis.map((item, index) => (
@@ -215,7 +287,14 @@ export function AnalyticsWorkspace({ mode }: { mode: "dashboard" | "analytics" }
         </div>
       )}
 
-      <TimeseriesChart points={series.points} />
+      {compact ? (
+        <div className="grid items-start gap-phi-13 lg:grid-cols-[minmax(0,1fr)_18rem]">
+          <TimeseriesChart points={series.points} compact />
+          {aside}
+        </div>
+      ) : (
+        <TimeseriesChart points={series.points} />
+      )}
 
       {mode === "analytics" ? (
         <>

@@ -2,8 +2,8 @@ import { createHash } from "node:crypto";
 import ExcelJS from "exceljs";
 import Papa from "papaparse";
 import { cellText } from "@/lib/imports/cell";
+import { maxImportBytes, maxImportMegabytes } from "@/lib/imports/limits";
 
-export const MAX_IMPORT_BYTES = 20 * 1024 * 1024;
 export const MAX_IMPORT_ROWS = 50_000;
 
 export class ImportFileError extends Error {
@@ -52,8 +52,9 @@ export function assertImportFile(fileName: string, buffer: Buffer): "xlsx" | "cs
   if (buffer.length === 0) {
     throw new ImportFileError("empty", "The file is empty.");
   }
-  if (buffer.length > MAX_IMPORT_BYTES) {
-    throw new ImportFileError("too_large", "Files must be 20 MB or smaller.");
+  const limit = maxImportBytes();
+  if (buffer.length > limit) {
+    throw new ImportFileError("too_large", `Files must be ${maxImportMegabytes()} MB or smaller.`);
   }
 
   const extension = extensionOf(fileName);
